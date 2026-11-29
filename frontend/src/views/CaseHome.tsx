@@ -48,6 +48,32 @@ export function CaseHome({ initial }: { initial: CasePayload | null }) {
           </Link>
         </p>
       </Panel>
+      <div className="md:col-span-2">
+      <Panel title="Graph views">
+        <ul className="grid gap-2 text-sm">
+          <li>
+            <Link className="text-accent underline" to="/claims">
+              Claims by trial and predicate
+            </Link>
+          </li>
+          <li>
+            <Link className="text-accent underline" to="/coverage">
+              Expected slots the extractor did not record
+            </Link>
+          </li>
+          <li>
+            <Link className="text-accent underline" to="/timeline">
+              Study-period intervals and document dates
+            </Link>
+          </li>
+          <li>
+            <Link className="text-accent underline" to="/entities">
+              Trial entities
+            </Link>
+          </li>
+        </ul>
+      </Panel>
+      </div>
     </div>
   );
 }

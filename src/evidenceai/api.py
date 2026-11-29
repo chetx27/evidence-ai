@@ -13,17 +13,23 @@ from evidenceai import __version__
 from evidenceai.confidence import compose
 from evidenceai.constants import RULE_METHOD, SCHEMA_VERSION
 from evidenceai.evaluation import evaluate
+from evidenceai.explore import CLAIM_NOTE, ENTITY_NOTE, slot_coverage, study_timeline
 from evidenceai.investigate import build_answer
+from evidenceai.pack import load_pack
 from evidenceai.readmodel import (
     artifact,
     assessment,
     claim,
     completion,
     document_latest,
+    entity_by_id,
+    latest_claims,
     latest_versions,
+    list_entities,
     object_text,
     rule_conflicts,
     run_row,
+    spans_for_ids,
     spans_for_version,
     stored_answer,
     stored_answer_by_id,
@@ -253,7 +259,120 @@ def create_app(db_path: Path) -> FastAPI:
         finally:
             db.close()
 
+    @app.get("/api/claims")
+    def claims(
+        trial_id: Optional[str] = None,
+        predicate: Optional[str] = None,
+    ) -> dict[str, Any]:
+        db = open_db()
+        try:
+            trial = _clean(trial_id)
+            chosen = _clean(predicate)
+            all_rows = latest_claims(db.conn)
+            shown = latest_claims(db.conn, trial_id=trial, predicate=chosen)
+            return {
+                "note": CLAIM_NOTE,
+                "trial_id": trial,
+                "predicate": chosen,
+                "facets": {
+                    "trials": sorted({row["trial_id"] for row in all_rows}),
+                    "predicates": sorted({row["predicate"] for row in all_rows}),
+                },
+                "claims": _explorer_claims(db, shown),
+            }
+        finally:
+            db.close()
+
+    @app.get("/api/coverage")
+    def coverage() -> dict[str, Any]:
+        db = open_db()
+        try:
+            return slot_coverage(latest_versions(db.conn), latest_claims(db.conn), load_pack())
+        finally:
+            db.close()
+
+    @app.get("/api/timeline")
+    def timeline() -> dict[str, Any]:
+        db = open_db()
+        try:
+            payload = study_timeline(latest_versions(db.conn), latest_claims(db.conn))
+            ids = {row["trial_id"]: row["entity_id"] for row in list_entities(db.conn)}
+            for trial in payload["trials"]:
+                trial["entity_id"] = ids.get(trial["trial_id"])
+            return payload
+        finally:
+            db.close()
+
+    @app.get("/api/entities")
+    def entities() -> dict[str, Any]:
+        db = open_db()
+        try:
+            recorded = list_entities(db.conn)
+            counts: dict[str, int] = {}
+            for row in latest_claims(db.conn):
+                counts[row["entity_id"]] = counts.get(row["entity_id"], 0) + 1
+            return {
+                "note": ENTITY_NOTE,
+                "entities": [
+                    _entity_public(row, counts.get(row["entity_id"], 0)) for row in recorded
+                ],
+            }
+        finally:
+            db.close()
+
+    @app.get("/api/entities/{entity_id}")
+    def entity_detail(entity_id: str) -> dict[str, Any]:
+        db = open_db()
+        try:
+            row = entity_by_id(db.conn, entity_id)
+            if row is None:
+                raise HTTPException(status_code=404, detail="entity_not_found")
+            claim_rows = latest_claims(db.conn, trial_id=row["trial_id"])
+            return {
+                **_entity_public(row, len(claim_rows)),
+                "claims": _explorer_claims(db, claim_rows),
+            }
+        finally:
+            db.close()
+
     return app
+
+
+def _clean(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
+def _explorer_claims(db: Database, claim_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    span_rows = spans_for_ids(db.conn, [row["span_id"] for row in claim_rows])
+    items = []
+    for row in claim_rows:
+        evidence = span_rows.get(row["span_id"])
+        if evidence is None:
+            raise HTTPException(status_code=500, detail="span_missing_for_claim")
+        public = _claim_public(row)
+        public["document_id"] = row["document_id"]
+        public["external_key"] = row["external_key"]
+        public["doc_type"] = row["doc_type"]
+        public["span_text"] = evidence["text"]
+        items.append(public)
+    return items
+
+
+def _entity_public(row: dict[str, Any], claim_count: int) -> dict[str, Any]:
+    return {
+        "entity_id": row["entity_id"],
+        "entity_type": row["entity_type"],
+        "canonical_name": row["canonical_name"],
+        "trial_id": row["trial_id"],
+        "resolution_state": row["resolution_state"],
+        "resolution_method": row["resolution_method"],
+        "resolution_confidence": row["resolution_confidence"],
+        "resolution_note": row["resolution_note"],
+        "claim_count": claim_count,
+    }
 
 
 def _document_summary(version: dict[str, Any]) -> dict[str, Any]:

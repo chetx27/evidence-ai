@@ -4,10 +4,14 @@ import { getJson } from "./api";
 import { Notice, Shell } from "./components";
 import type { CasePayload } from "./types";
 import { CaseHome } from "./views/CaseHome";
+import { ClaimExplorer } from "./views/Claims";
 import { ContradictionDetail, ContradictionList } from "./views/Contradictions";
+import { CoverageView } from "./views/Coverage";
 import { DocumentList, DocumentView } from "./views/Documents";
+import { EntityDetail, EntityList } from "./views/Entities";
 import { EvaluationView } from "./views/Evaluation";
 import { InvestigateView } from "./views/Investigate";
+import { TimelineView } from "./views/Timeline";
 
 const FALLBACK_DISCLAIMER =
   "EvidenceAI outputs are investigative aids, not adjudications. Gate 1 does not select a winning source. Calibrated probabilities are not yet measured.";
@@ -37,9 +41,17 @@ export function App() {
         <Route path="/" element={<CaseHome initial={casePayload} />} />
         <Route path="/documents" element={<DocumentList />} />
         <Route path="/documents/:documentId" element={<DocumentView />} />
+        <Route path="/claims" element={<ClaimExplorer />} />
+        <Route path="/timeline" element={<TimelineView />} />
+        <Route path="/coverage" element={<CoverageView />} />
+        <Route path="/entities" element={<EntityList />} />
+        <Route path="/entities/:entityId" element={<EntityDetail />} />
         <Route path="/contradictions" element={<ContradictionList />} />
         <Route path="/contradictions/:assessmentId" element={<ContradictionDetail />} />
-        <Route path="/investigate" element={<InvestigateView questions={casePayload?.registered_questions ?? []} />} />
+        <Route
+          path="/investigate"
+          element={<InvestigateView questions={casePayload?.registered_questions ?? []} />}
+        />
         <Route path="/evaluation" element={<EvaluationView />} />
       </Routes>
     </Shell>

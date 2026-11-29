@@ -143,6 +143,96 @@ export type AnswerPayload = {
 
 export type Rate = { numerator: number; denominator: number; value: string } | null;
 
+export type ExplorerClaim = ClaimRecord & {
+  trial_id: string;
+  document_id: string;
+  external_key: string;
+  doc_type: string | null;
+  span_text: string;
+  modality: string;
+  polarity: string;
+  hedging: string;
+  unit_kind: string;
+};
+
+export type ClaimListPayload = {
+  note: string;
+  trial_id: string | null;
+  predicate: string | null;
+  facets: { trials: string[]; predicates: string[] };
+  claims: ExplorerClaim[];
+};
+
+export type CoverageRow = {
+  document_id: string;
+  external_key: string;
+  doc_type: string | null;
+  trial_id: string | null;
+  expected: string[];
+  present: string[];
+  missing: string[];
+};
+
+export type CoveragePayload = {
+  note: string;
+  pack_id: string;
+  pack_version: string;
+  documents: CoverageRow[];
+  gaps: CoverageRow[];
+  missing_slots: number;
+  documents_with_gaps: number;
+};
+
+export type TimelineInterval = {
+  valid_time_start: string;
+  valid_time_end: string;
+  valid_time_uncertainty: string;
+  claim_count: number;
+  predicates: string[];
+};
+
+export type TimelineAssertion = {
+  document_id: string;
+  external_key: string;
+  doc_type: string | null;
+  document_date: string | null;
+  document_date_uncertainty: string | null;
+};
+
+export type TimelineTrial = {
+  trial_id: string;
+  entity_id: string | null;
+  intervals: TimelineInterval[];
+  unselected: {
+    claim_id: string;
+    predicate: string;
+    external_key: string | null;
+    valid_time_uncertainty: string | null;
+  }[];
+  assertions: TimelineAssertion[];
+};
+
+export type TimelinePayload = {
+  note: string;
+  trials: TimelineTrial[];
+};
+
+export type EntityRecord = {
+  entity_id: string;
+  entity_type: string;
+  canonical_name: string;
+  trial_id: string;
+  resolution_state: string;
+  resolution_method: string;
+  resolution_confidence: number | null;
+  resolution_note: string;
+  claim_count: number;
+};
+
+export type EntityDetail = EntityRecord & {
+  claims: ExplorerClaim[];
+};
+
 export type EvaluationPayload = {
   fixture: string;
   fixture_role: string;

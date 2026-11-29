@@ -29,10 +29,17 @@ Present as of the read-interface commit:
 - A React interface in `frontend/` with document span highlights, numeric triage, investigate, and the fixture diagnostic.
 - GitHub Actions workflow `.github/workflows/ci.yml` runs pytest and the frontend build.
 
-Later Gate 1 work, absent from this commit:
+Present as of the explorer commit:
 
-- Research charter, architecture decision records, and the semantics document.
+- Claim list, expected-slot coverage, study-period timeline, and trial entities. Coverage marks an extractor gap. It does not say the measurement is absent from the trial. Timeline bars are copied from stored valid times. Unknown or ambiguous intervals are listed and are not drawn.
+- Research charter (`docs/research/charter.md`), five architecture decision records (`docs/adr/`), and the semantics note (`docs/data-model/semantics.md`).
+- `schemas/jsonschema/explorer_claim.schema.json`, checked against the claim list in tests.
+- The Apache-2.0 text in `LICENSE`.
+
+Still absent:
+
 - PDF, OCR, learned extractors, entity-resolution models, and any non-English corpus.
+- Signed receipts, calibration, and a test of hypotheses H1 through H6.
 
 No number in this file is an experimental result.
 
@@ -64,9 +71,14 @@ The fixture includes reporting traps (trailing zeros, thousands, percent versus 
 domain-packs/clinical/pack.json          ontology, predicates, expected slots
 eval/preregistration_ebsynth_v0.json     authoritative numeric pre-registration
 schemas/sql/001_init.sql                 event log and projections
+schemas/jsonschema/explorer_claim.schema.json
+docs/research/charter.md                 aims and measurement boundary
+docs/adr/                                decisions for this version
+docs/data-model/semantics.md             clocks, claims, null confidence
 src/evidenceai/                          library
 frontend/                                read interface
 .github/workflows/ci.yml                 pytest and the frontend build
+LICENSE                                  Apache-2.0
 ```
 
 | Module | Role |
@@ -79,6 +91,7 @@ frontend/                                read interface
 | `investigate.py` | Answers limited to registered question forms, quoted spans only |
 | `verify.py` | Quotation check |
 | `confidence.py` | Composition of calibrated components; nulls stay null |
+| `explore.py` | Expected-slot coverage and study-period timeline |
 | `store.py` | Append-only events and rebuildable projections |
 | `api.py` | Read-only HTTP API over the projection |
 
@@ -126,4 +139,4 @@ Extraction is the sentence-frame matcher. An open-weights or API model gateway i
 
 ## License
 
-`pyproject.toml` declares Apache-2.0. The full license text is not yet vendored in the repository.
+`pyproject.toml` declares Apache-2.0. The terms are in `LICENSE`.

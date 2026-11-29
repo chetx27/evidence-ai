@@ -5,6 +5,10 @@ import type { ClaimRecord, SpanRecord } from "./types";
 const NAV = [
   ["/", "Case"],
   ["/documents", "Documents"],
+  ["/claims", "Claims"],
+  ["/timeline", "Timeline"],
+  ["/coverage", "Coverage"],
+  ["/entities", "Entities"],
   ["/contradictions", "Contradictions"],
   ["/investigate", "Investigate"],
   ["/evaluation", "Evaluation"],

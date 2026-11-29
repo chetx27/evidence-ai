@@ -1,7 +1,11 @@
+import json
+
+import jsonschema
 import pytest
 from fastapi.testclient import TestClient
 
 from evidenceai.api import bind_is_allowed, create_app
+from evidenceai.paths import repo_root
 from evidenceai.pipeline import run_slice
 
 
@@ -69,6 +73,57 @@ def test_contradiction_and_investigate(client: TestClient) -> None:
     assert missing.status_code == 404
 
 
+def test_claims_coverage_timeline_and_entities(client: TestClient) -> None:
+    listed = client.get("/api/claims").json()
+    assert listed["claims"]
+    assert listed["claims"][0]["confidence"]["value"] is None
+    assert listed["claims"][0]["confidence"]["calibration"] == "not yet measured"
+    schema_path = repo_root() / "schemas" / "jsonschema" / "explorer_claim.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    for claim in listed["claims"]:
+        jsonschema.validate(claim, schema)
+    filtered = client.get(
+        "/api/claims",
+        params={"trial_id": "SYNTH-008", "predicate": "sample_size"},
+    ).json()
+    keys = {item["external_key"] for item in filtered["claims"]}
+    assert "SYNTH-008__registry" in keys
+    assert "SYNTH-008__publication" not in keys
+    coverage = client.get("/api/coverage").json()
+    assert coverage["missing_slots"] == 1
+    assert coverage["gaps"][0]["external_key"] == "SYNTH-008__publication"
+    assert coverage["gaps"][0]["missing"] == ["sample_size"]
+    assert "does not mean" in coverage["note"]
+    assert all("all_cause_mortality" not in row["expected"] for row in coverage["documents"])
+    timeline = client.get("/api/timeline").json()
+    assert len(timeline["trials"]) == 10
+    trial = next(item for item in timeline["trials"] if item["trial_id"] == "SYNTH-001")
+    assert trial["unselected"] == []
+    assert trial["entity_id"]
+    assert len(trial["intervals"]) == 1
+    assert trial["intervals"][0]["valid_time_start"] == "2021-06-01"
+    assert trial["intervals"][0]["valid_time_end"] == "2022-12-31"
+    assert {item["doc_type"] for item in trial["assertions"]} == {
+        "registry",
+        "protocol",
+        "publication",
+        "press_release",
+        "regulatory_summary",
+    }
+    registry = next(item for item in trial["assertions"] if item["doc_type"] == "registry")
+    assert registry["document_date"] == "2021-02-01"
+    entities = client.get("/api/entities").json()
+    assert entities["note"]
+    assert len(entities["entities"]) == 10
+    assert entities["entities"][0]["resolution_confidence"] is None
+    detail = client.get(f"/api/entities/{trial['entity_id']}")
+    assert detail.status_code == 200
+    assert detail.json()["trial_id"] == "SYNTH-001"
+    assert detail.json()["claims"]
+    missing = client.get("/api/entities/ent_missing")
+    assert missing.status_code == 404
+
+
 def test_openapi_lists_the_slice_routes(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     for path in (
@@ -81,6 +136,11 @@ def test_openapi_lists_the_slice_routes(client: TestClient) -> None:
         "/api/investigate",
         "/api/evaluation",
         "/api/answers/{answer_id}/receipt",
+        "/api/claims",
+        "/api/coverage",
+        "/api/timeline",
+        "/api/entities",
+        "/api/entities/{entity_id}",
     ):
         assert path in paths
 

@@ -81,6 +81,26 @@ def span(conn: sqlite3.Connection, span_id: str) -> dict[str, Any] | None:
     return one(conn, "SELECT * FROM spans WHERE span_id = ?", (span_id,))
 
 
+def spans_for_ids(conn: sqlite3.Connection, span_ids: list[str]) -> dict[str, dict[str, Any]]:
+    if not span_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in span_ids)
+    found = rows(
+        conn,
+        f"SELECT * FROM spans WHERE span_id IN ({placeholders})",
+        tuple(span_ids),
+    )
+    return {row["span_id"]: row for row in found}
+
+
+def list_entities(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return rows(conn, "SELECT * FROM entities ORDER BY canonical_name")
+
+
+def entity_by_id(conn: sqlite3.Connection, entity_id: str) -> dict[str, Any] | None:
+    return one(conn, "SELECT * FROM entities WHERE entity_id = ?", (entity_id,))
+
+
 def spans_for_version(conn: sqlite3.Connection, document_version_id: str) -> list[dict[str, Any]]:
     return rows(
         conn,
