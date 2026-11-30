@@ -142,10 +142,11 @@ def assessments_for_claims(
     return rows(conn, sql, params)
 
 
-def rule_conflicts(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    return rows(
-        conn,
-        """
+def rule_conflicts(
+    conn: sqlite3.Connection,
+    assertion_time_lte: str | None = None,
+) -> list[dict[str, Any]]:
+    sql = """
         SELECT a.*,
                cl.trial_id, cl.predicate, cl.raw_token AS raw_token_a,
                cl.canonical_value AS canonical_a,
@@ -154,9 +155,16 @@ def rule_conflicts(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         JOIN claims cl ON cl.claim_id = a.claim_id_a
         JOIN claims cr ON cr.claim_id = a.claim_id_b
         WHERE a.method = 'numeric_rule_v0' AND a.predicted_incompatible = 1
-        ORDER BY a.assessment_id
-        """,
-    )
+    """
+    params: list[Any] = []
+    if assertion_time_lte is not None:
+        sql += """
+          AND cl.assertion_time IS NOT NULL AND cl.assertion_time <= ?
+          AND cr.assertion_time IS NOT NULL AND cr.assertion_time <= ?
+        """
+        params.extend([assertion_time_lte, assertion_time_lte])
+    sql += " ORDER BY a.assessment_id"
+    return rows(conn, sql, tuple(params))
 
 
 def assessment(conn: sqlite3.Connection, assessment_id: str) -> dict[str, Any] | None:
