@@ -71,6 +71,26 @@ export function CaseHome({ initial }: { initial: CasePayload | null }) {
               Trial entities
             </Link>
           </li>
+          <li>
+            <Link className="text-accent underline" to="/search">
+              BM25 search over claim spans
+            </Link>
+          </li>
+          <li>
+            <Link className="text-accent underline" to="/provenance">
+              Sources, duplicates, and supersessions
+            </Link>
+          </li>
+          <li>
+            <Link className="text-accent underline" to="/audit">
+              Append-only event log
+            </Link>
+          </li>
+          <li>
+            <Link className="text-accent underline" to="/export">
+              Unsigned case export
+            </Link>
+          </li>
         </ul>
       </Panel>
       </div>

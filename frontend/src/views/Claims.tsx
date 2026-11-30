@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { getJson } from "../api";
-import { DocumentLink, Notice } from "../components";
+import { AsOfField, DocumentLink, Notice } from "../components";
 import type { ClaimListPayload } from "../types";
 
 export function ClaimExplorer() {
   const [trialId, setTrialId] = useState("");
   const [predicate, setPredicate] = useState("");
+  const [asOf, setAsOf] = useState("");
   const [payload, setPayload] = useState<ClaimListPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -14,6 +15,7 @@ export function ClaimExplorer() {
     const params = new URLSearchParams();
     if (trialId) params.set("trial_id", trialId);
     if (predicate) params.set("predicate", predicate);
+    if (asOf) params.set("assertion_time_lte", asOf);
     const query = params.toString();
     getJson<ClaimListPayload>(`/api/claims${query ? `?${query}` : ""}`)
       .then((body) => {
@@ -27,7 +29,7 @@ export function ClaimExplorer() {
     return () => {
       cancelled = true;
     };
-  }, [trialId, predicate]);
+  }, [trialId, predicate, asOf]);
 
   if (error) return <Notice>{error}</Notice>;
   if (!payload) return <Notice>Loading claims.</Notice>;
@@ -51,6 +53,7 @@ export function ClaimExplorer() {
             ))}
           </select>
         </label>
+        <AsOfField value={asOf} onChange={setAsOf} />
         <label className="grid gap-1 text-sm" htmlFor="claim-predicate">
           <span className="text-muted">Predicate</span>
           <select

@@ -1,10 +1,11 @@
 import { FormEvent, useState } from "react";
 import { postJson } from "../api";
-import { DocumentLink, Notice, Panel, Status } from "../components";
+import { AsOfField, DocumentLink, Notice, Panel, Status } from "../components";
 import type { AnswerPayload } from "../types";
 
 export function InvestigateView({ questions }: { questions: string[] }) {
   const [question, setQuestion] = useState(questions[0] ?? "");
+  const [asOf, setAsOf] = useState("");
   const [answer, setAnswer] = useState<AnswerPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -14,7 +15,10 @@ export function InvestigateView({ questions }: { questions: string[] }) {
     setPending(true);
     setError(null);
     try {
-      const payload = await postJson<AnswerPayload>("/api/investigate", { question });
+      const payload = await postJson<AnswerPayload>("/api/investigate", {
+        question,
+        assertion_time_lte: asOf || null,
+      });
       setAnswer(payload);
     } catch {
       setError("The question could not be answered.");
@@ -36,6 +40,7 @@ export function InvestigateView({ questions }: { questions: string[] }) {
           rows={3}
           className="rounded-sm border border-line bg-inset px-3 py-2 text-sm text-ink"
         />
+        <AsOfField value={asOf} onChange={setAsOf} />
         <div className="flex flex-wrap gap-2">
           {questions.map((preset) => (
             <button

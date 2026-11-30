@@ -1,23 +1,27 @@
 import { useEffect, useState } from "react";
 import { getJson } from "../api";
-import { DocumentLink, Notice, Panel } from "../components";
+import { AsOfField, DocumentLink, Notice, Panel } from "../components";
 import type { CoveragePayload, CoverageRow } from "../types";
 
 export function CoverageView() {
   const [payload, setPayload] = useState<CoveragePayload | null>(null);
+  const [asOf, setAsOf] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    getJson<CoveragePayload>("/api/coverage")
+    const query = asOf ? `?assertion_time_lte=${asOf}` : "";
+    getJson<CoveragePayload>(`/api/coverage${query}`)
       .then(setPayload)
       .catch(() => setError("Coverage could not be loaded."));
-  }, []);
+  }, [asOf]);
 
   if (error) return <Notice>{error}</Notice>;
   if (!payload) return <Notice>Loading expected-slot coverage.</Notice>;
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted">{payload.note}</p>
+      <AsOfField value={asOf} onChange={setAsOf} />
+      {payload.as_of_note ? <p className="text-sm text-muted">{payload.as_of_note}</p> : null}
       <p className="text-sm">
         Pack {payload.pack_id} {payload.pack_version}. Missing slots: {payload.missing_slots}.
         Documents with a gap: {payload.documents_with_gaps}.

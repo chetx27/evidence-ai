@@ -1,20 +1,22 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getJson } from "../api";
-import { DocumentLink, Notice, Panel } from "../components";
+import { AsOfField, DocumentLink, Notice, Panel } from "../components";
 import type { TimelinePayload, TimelineTrial } from "../types";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 export function TimelineView() {
   const [payload, setPayload] = useState<TimelinePayload | null>(null);
+  const [asOf, setAsOf] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    getJson<TimelinePayload>("/api/timeline")
+    const query = asOf ? `?assertion_time_lte=${asOf}` : "";
+    getJson<TimelinePayload>(`/api/timeline${query}`)
       .then(setPayload)
       .catch(() => setError("The timeline could not be loaded."));
-  }, []);
+  }, [asOf]);
 
   if (error) return <Notice>{error}</Notice>;
   if (!payload) return <Notice>Loading study periods.</Notice>;
@@ -22,6 +24,8 @@ export function TimelineView() {
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted">{payload.note}</p>
+      <AsOfField value={asOf} onChange={setAsOf} />
+      {payload.as_of_note ? <p className="text-sm text-muted">{payload.as_of_note}</p> : null}
       {payload.trials.map((trial) => (
         <Panel key={trial.trial_id} title={trial.trial_id}>
           <TrialLane trial={trial} scale={scale} />

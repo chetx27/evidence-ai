@@ -159,6 +159,7 @@ export type ClaimListPayload = {
   note: string;
   trial_id: string | null;
   predicate: string | null;
+  assertion_time_lte: string | null;
   facets: { trials: string[]; predicates: string[] };
   claims: ExplorerClaim[];
 };
@@ -181,6 +182,8 @@ export type CoveragePayload = {
   gaps: CoverageRow[];
   missing_slots: number;
   documents_with_gaps: number;
+  assertion_time_lte: string | null;
+  as_of_note: string | null;
 };
 
 export type TimelineInterval = {
@@ -215,6 +218,111 @@ export type TimelineTrial = {
 export type TimelinePayload = {
   note: string;
   trials: TimelineTrial[];
+  assertion_time_lte: string | null;
+  as_of_note: string | null;
+};
+
+export type SearchHit = {
+  rank: number;
+  score: string;
+  claim_id: string;
+  trial_id: string;
+  predicate: string;
+  document_id: string;
+  external_key: string;
+  doc_type: string | null;
+  span_text: string;
+  assertion_time: string | null;
+};
+
+export type SearchPayload = {
+  note: string;
+  method: string;
+  query: string;
+  parameters: { k1: string; b: string };
+  token_count: number;
+  hits: SearchHit[];
+  reason?: string;
+};
+
+export type RetrievalQuestion = {
+  question: string;
+  predicate: string;
+  trial_id: string;
+  hit_at_k: boolean;
+  top_claim_ids: string[];
+};
+
+export type RetrievalPayload = {
+  preregistration_id: string;
+  method: string;
+  k: number;
+  fixture_role: string;
+  hits: number;
+  questions_scored: number;
+  note: string;
+  questions: RetrievalQuestion[];
+};
+
+export type EventRow = {
+  event_id: string;
+  event_type: string;
+  system_time: string;
+  object_id: string;
+};
+
+export type EventPage = {
+  note: string;
+  counts: { event_type: string; count: number }[];
+  total: number;
+  limit: number;
+  offset: number;
+  event_type: string | null;
+  events: EventRow[];
+};
+
+export type EventDetail = EventRow & {
+  schema_version: string;
+  correlation_id: string;
+  payload: Record<string, unknown>;
+};
+
+export type ProvenancePayload = {
+  note: string;
+  sources: {
+    source_id: string;
+    name: string;
+    source_type: string;
+    reliability_estimate: number | null;
+    reliability_note: string;
+  }[];
+  observations: { status: string; count: number }[];
+  lineage: {
+    edge_id: string;
+    relation: string;
+    surviving_document_version_id: string;
+    duplicate_relative_path: string;
+    content_hash: string;
+  }[];
+  supersessions: {
+    supersession_id: string;
+    document_id: string;
+    older_document_version_id: string;
+    newer_document_version_id: string;
+  }[];
+};
+
+export type CaseExport = {
+  type: string;
+  schema_version: string;
+  signature: null;
+  signature_note: string;
+  corpus_label: string;
+  case_id: string;
+  claim_count: number;
+  contradiction_count: number;
+  missing_slots: number;
+  gaps: CoverageRow[];
 };
 
 export type EntityRecord = {

@@ -9,8 +9,12 @@ const NAV = [
   ["/timeline", "Timeline"],
   ["/coverage", "Coverage"],
   ["/entities", "Entities"],
+  ["/search", "Search"],
   ["/contradictions", "Contradictions"],
   ["/investigate", "Investigate"],
+  ["/provenance", "Provenance"],
+  ["/audit", "Audit"],
+  ["/export", "Export"],
   ["/evaluation", "Evaluation"],
 ] as const;
 
@@ -196,6 +200,27 @@ function DashIcon() {
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
       <path d="M3 7h8" stroke="currentColor" strokeWidth="1.5" />
     </svg>
+  );
+}
+
+export function AsOfField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="grid gap-1 text-sm" htmlFor="as-of">
+      <span className="text-muted">As of assertion date</span>
+      <input
+        id="as-of"
+        type="date"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="rounded-sm border border-line bg-inset px-2 py-1 text-ink"
+      />
+    </label>
   );
 }
 
