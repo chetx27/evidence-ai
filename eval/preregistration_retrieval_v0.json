@@ -1,0 +1,25 @@
+{
+  "id": "prereg-ebsynth-v0-retrieval",
+  "status": "registered-before-measurement",
+  "method": "bm25_span_v0",
+  "fixture": "EB-Synth-v0",
+  "fixture_role": "Development fixture and Gate 1 acceptance corpus. Not a hidden test set. A score on this fixture is not a generalization claim.",
+  "corpus_label": "synthetic",
+  "k": 5,
+  "k1": "1.2",
+  "b": "0.75",
+  "indexed_fields": ["span_text", "trial_id", "predicate", "doc_type", "external_key"],
+  "token_pattern": "[a-z0-9]+(?:\\.[0-9]+)?",
+  "token_rule": "Lowercase match of token_pattern. Stopwords are dropped. A token of length 1 is kept only when it is a digit. Each query token contributes once.",
+  "stopwords": ["a", "an", "the", "of", "for", "was", "were", "what", "is", "are", "and", "or", "to", "in", "on", "by", "with", "that", "this", "be", "as", "at", "from", "it"],
+  "idf": "ln(1 + (N - df + 0.5) / (df + 0.5))",
+  "score": "sum over query tokens of idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * dl / avgdl))",
+  "hit_at_k": "A registered question is a hit when one of the top k claims has that question's trial id and predicate. The ranker does not read latent values.",
+  "questions": [
+    "What sample size was reported for SYNTH-001?",
+    "What sample size was reported for SYNTH-005?",
+    "What all-cause mortality count was reported for SYNTH-001?"
+  ],
+  "statistical_test": "None. The fixture is a census of a fixed specification. No p-value is computed.",
+  "result_note": "Census of EB-Synth v0 under bm25_span_v0. The score is not a probability and is not calibrated. This is not a test of hypothesis H4 and not a generalization claim."
+}
