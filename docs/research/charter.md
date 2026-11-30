@@ -42,7 +42,7 @@ A score on EB-Synth v0 is a census of that generator. It is not a generalization
 
 ## What a run of this tree does
 
-`python -m evidenceai slice` builds 50 synthetic English texts, an append-only event log, and a relational projection. `python -m evidenceai harness` scores that database. `python -m evidenceai serve` reads it on `127.0.0.1`.
+`python -m evidenceai slice` builds 50 synthetic English texts, an append-only event log, and a relational projection. `python -m evidenceai harness` scores that database. `python -m evidenceai retrieve` writes the BM25 census for the three registered questions. `python -m evidenceai serve` reads it on `127.0.0.1`.
 
 The read interface can list claims, show expected-slot gaps, draw study-period intervals that were stored on claims, and open trial entities. A gap means the frame extractor recorded no claim. It does not mean the trial lacks the measurement. An unknown or ambiguous interval is listed and is not drawn.
 
