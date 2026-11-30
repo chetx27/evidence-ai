@@ -7,7 +7,9 @@ from pathlib import Path
 from evidenceai.api import bind_is_allowed, create_app
 from evidenceai.constants import REGISTERED_SEED
 from evidenceai.evaluation import evaluate, write_report
+from evidenceai.ids import canonical_json
 from evidenceai.pipeline import RegistrationDeviation, run_slice
+from evidenceai.retrieve import score_registered
 from evidenceai.store import Database
 
 
@@ -23,6 +25,10 @@ def main(argv: list[str] | None = None) -> int:
     harness.add_argument("--db", type=Path, required=True)
     harness.add_argument("--out", type=Path, required=True)
 
+    retrieve = sub.add_parser("retrieve", help="Score registered questions with BM25")
+    retrieve.add_argument("--db", type=Path, required=True)
+    retrieve.add_argument("--out", type=Path, required=True)
+
     serve = sub.add_parser("serve", help="Serve the read API on loopback")
     serve.add_argument("--db", type=Path, default=Path("data/slice/evidence.db"))
     serve.add_argument("--host", default="127.0.0.1")
@@ -34,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
         return _slice(args.out, args.seed)
     if args.command == "harness":
         return _harness(args.db, args.out)
+    if args.command == "retrieve":
+        return _retrieve(args.db, args.out)
     if args.command == "serve":
         return _serve(args.db, args.host, args.port, args.allow_remote)
     return 2
@@ -68,6 +76,19 @@ def _harness(db_path: Path, out_path: Path) -> int:
     print(f"numeric_rule_v0_false_conflict_rate={_print_rate(rule)}")
     print(f"surface_string_baseline_false_conflict_rate={_print_rate(baseline)}")
     print(f"directional_expectation_met={str(summary['directional_expectation_met']).lower()}")
+    return 0
+
+
+def _retrieve(db_path: Path, out_path: Path) -> int:
+    db = Database(db_path, readonly=True)
+    try:
+        report = score_registered(db.conn)
+    finally:
+        db.close()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(canonical_json(report) + "\n", encoding="utf-8")
+    print(f"report={out_path}")
+    print(f"hits={report['hits']}/{report['questions_scored']}")
     return 0
 
 
