@@ -36,6 +36,12 @@ Present as of the explorer commit:
 - `schemas/jsonschema/explorer_claim.schema.json`, checked against the claim list in tests.
 - The Apache-2.0 text in `LICENSE`.
 
+Present as of the retrieval commit:
+
+- `bm25_span_v0` ranks claim spans. Parameters and the three registered questions are in `eval/preregistration_retrieval_v0.json`. `python -m evidenceai retrieve` writes `eval/logs/retrieval_v0.json`. That file is the census. The score is not a probability.
+- Claims, coverage, the timeline, numeric triage, and investigate accept an assertion-date cutoff. A document dated later than the cutoff, or missing a date, is omitted.
+- Provenance (sources, observation counts, duplicates, supersessions), an append-only event list, and an unsigned case export. Source reliability stays null. The export's signature is null.
+
 Still absent:
 
 - PDF, OCR, learned extractors, entity-resolution models, and any non-English corpus.
@@ -70,6 +76,7 @@ The fixture includes reporting traps (trailing zeros, thousands, percent versus 
 ```text
 domain-packs/clinical/pack.json          ontology, predicates, expected slots
 eval/preregistration_ebsynth_v0.json     authoritative numeric pre-registration
+eval/preregistration_retrieval_v0.json   BM25 parameters, registered before the log
 schemas/sql/001_init.sql                 event log and projections
 schemas/jsonschema/explorer_claim.schema.json
 docs/research/charter.md                 aims and measurement boundary
@@ -92,6 +99,8 @@ LICENSE                                  Apache-2.0
 | `verify.py` | Quotation check |
 | `confidence.py` | Composition of calibrated components; nulls stay null |
 | `explore.py` | Expected-slot coverage and study-period timeline |
+| `retrieve.py` | Registered BM25 baseline over claim spans |
+| `audit.py` | Event log, sources, duplicates, supersessions |
 | `store.py` | Append-only events and rebuildable projections |
 | `api.py` | Read-only HTTP API over the projection |
 
