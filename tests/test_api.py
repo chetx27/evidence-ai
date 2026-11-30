@@ -124,6 +124,102 @@ def test_claims_coverage_timeline_and_entities(client: TestClient) -> None:
     assert missing.status_code == 404
 
 
+def test_search_audit_provenance_export_and_as_of(client: TestClient) -> None:
+    missing = client.get("/api/search")
+    assert missing.status_code == 400
+    found = client.get(
+        "/api/search",
+        params={"q": "What sample size was reported for SYNTH-005?"},
+    ).json()
+    assert found["method"] == "bm25_span_v0"
+    assert "not a probability" in found["note"]
+    assert any(
+        hit["trial_id"] == "SYNTH-005" and hit["predicate"] == "sample_size"
+        for hit in found["hits"][:5]
+    )
+    assert "latent" not in str(found)
+    census = client.get("/api/retrieval").json()
+    assert census["questions_scored"] == 3
+    mortality = next(
+        item for item in census["questions"] if item["predicate"] == "all_cause_mortality"
+    )
+    assert mortality["hit_at_k"] is False
+    logged = json.loads(
+        (repo_root() / "eval" / "logs" / "retrieval_v0.json").read_text(encoding="utf-8")
+    )
+    assert census == logged
+    early_claims = client.get(
+        "/api/claims",
+        params={
+            "trial_id": "SYNTH-005",
+            "predicate": "sample_size",
+            "assertion_time_lte": "2022-01-01",
+        },
+    ).json()
+    assert {item["external_key"] for item in early_claims["claims"]} == {
+        "SYNTH-005__registry",
+        "SYNTH-005__protocol",
+    }
+    assert {item["raw_token"] for item in early_claims["claims"]} == {"240"}
+    bad_date = client.get("/api/claims", params={"assertion_time_lte": "January"})
+    assert bad_date.status_code == 400
+    early_conflicts = client.get(
+        "/api/contradictions",
+        params={"assertion_time_lte": "2022-01-01"},
+    ).json()["contradictions"]
+    assert all(
+        not (
+            item["trial_id"] == "SYNTH-005"
+            and "218" in (item["raw_token_a"], item["raw_token_b"])
+        )
+        for item in early_conflicts
+    )
+    early_coverage = client.get(
+        "/api/coverage",
+        params={"assertion_time_lte": "2022-01-01"},
+    ).json()
+    assert early_coverage["missing_slots"] == 0
+    assert "omitted" in early_coverage["as_of_note"]
+    assert all(
+        row["doc_type"] in {"registry", "protocol"} for row in early_coverage["documents"]
+    )
+    early_timeline = client.get("/api/timeline", params={"assertion_time_lte": "2022-01-01"}).json()
+    trial = next(item for item in early_timeline["trials"] if item["trial_id"] == "SYNTH-001")
+    assert {item["doc_type"] for item in trial["assertions"]} == {"registry", "protocol"}
+    answer = client.post(
+        "/api/investigate",
+        json={
+            "question": "What sample size was reported for SYNTH-005?",
+            "assertion_time_lte": "2022-01-01",
+        },
+    ).json()
+    assert answer["state"] == "supported"
+    assert answer["persisted"] is False
+    assert all("218" not in quotation["text"] for quotation in answer["quotations"])
+    provenance = client.get("/api/provenance").json()
+    observed = {item["status"]: item["count"] for item in provenance["observations"]}
+    assert observed["ingested"] == 50
+    assert observed["exact_duplicate"] == 0
+    assert provenance["lineage"] == []
+    assert provenance["supersessions"] == []
+    assert len(provenance["sources"]) == 5
+    assert all(source["reliability_estimate"] is None for source in provenance["sources"])
+    listing = client.get("/api/events").json()
+    counts = {item["event_type"]: item["count"] for item in listing["counts"]}
+    assert counts["claim_recorded"] == 109
+    assert counts["document_version_recorded"] == 50
+    detail = client.get(f"/api/events/{listing['events'][0]['event_id']}")
+    assert detail.status_code == 200
+    assert detail.json()["payload"]
+    assert client.get("/api/events/ev_missing").status_code == 404
+    exported = client.get("/api/export/case").json()
+    assert exported["signature"] is None
+    assert exported["claim_count"] == 109
+    assert exported["missing_slots"] == 1
+    assert exported["gaps"][0]["external_key"] == "SYNTH-008__publication"
+    assert "latent" not in str(exported)
+
+
 def test_openapi_lists_the_slice_routes(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     for path in (
@@ -141,6 +237,12 @@ def test_openapi_lists_the_slice_routes(client: TestClient) -> None:
         "/api/timeline",
         "/api/entities",
         "/api/entities/{entity_id}",
+        "/api/search",
+        "/api/retrieval",
+        "/api/events",
+        "/api/events/{event_id}",
+        "/api/provenance",
+        "/api/export/case",
     ):
         assert path in paths
 

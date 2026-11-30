@@ -5,11 +5,12 @@ import re
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from evidenceai import __version__
+from evidenceai.audit import event_detail, event_page, provenance_report
 from evidenceai.confidence import compose
 from evidenceai.constants import RULE_METHOD, SCHEMA_VERSION
 from evidenceai.evaluation import evaluate
@@ -37,10 +38,15 @@ from evidenceai.readmodel import (
 from evidenceai.readmodel import (
     span as load_span,
 )
+from evidenceai.retrieve import index_claims, score_registered, search_claims
 from evidenceai.store import Database, rows
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_AS_OF_NOTE = (
+    "Documents whose assertion date is missing or later than this cutoff are omitted. "
+    "They are not treated as earlier evidence."
+)
 
 
 class InvestigateBody(BaseModel):
@@ -152,11 +158,12 @@ def create_app(db_path: Path) -> FastAPI:
             db.close()
 
     @app.get("/api/contradictions")
-    def contradictions() -> dict[str, Any]:
+    def contradictions(assertion_time_lte: Optional[str] = None) -> dict[str, Any]:
+        cutoff = _require_date(assertion_time_lte)
         db = open_db()
         try:
             items = []
-            for row in rule_conflicts(db.conn):
+            for row in rule_conflicts(db.conn, assertion_time_lte=cutoff):
                 items.append(
                     {
                         "assessment_id": row["assessment_id"],
@@ -179,6 +186,7 @@ def create_app(db_path: Path) -> FastAPI:
                     "Resolved scale and rounding pairs are excluded. "
                     "No source is selected as correct."
                 ),
+                "assertion_time_lte": cutoff,
                 "contradictions": items,
             }
         finally:
@@ -263,17 +271,25 @@ def create_app(db_path: Path) -> FastAPI:
     def claims(
         trial_id: Optional[str] = None,
         predicate: Optional[str] = None,
+        assertion_time_lte: Optional[str] = None,
     ) -> dict[str, Any]:
+        cutoff = _require_date(assertion_time_lte)
         db = open_db()
         try:
             trial = _clean(trial_id)
             chosen = _clean(predicate)
             all_rows = latest_claims(db.conn)
-            shown = latest_claims(db.conn, trial_id=trial, predicate=chosen)
+            shown = latest_claims(
+                db.conn,
+                trial_id=trial,
+                predicate=chosen,
+                assertion_time_lte=cutoff,
+            )
             return {
                 "note": CLAIM_NOTE,
                 "trial_id": trial,
                 "predicate": chosen,
+                "assertion_time_lte": cutoff,
                 "facets": {
                     "trials": sorted({row["trial_id"] for row in all_rows}),
                     "predicates": sorted({row["predicate"] for row in all_rows}),
@@ -284,21 +300,35 @@ def create_app(db_path: Path) -> FastAPI:
             db.close()
 
     @app.get("/api/coverage")
-    def coverage() -> dict[str, Any]:
+    def coverage(assertion_time_lte: Optional[str] = None) -> dict[str, Any]:
+        cutoff = _require_date(assertion_time_lte)
         db = open_db()
         try:
-            return slot_coverage(latest_versions(db.conn), latest_claims(db.conn), load_pack())
+            payload = slot_coverage(
+                _versions_as_of(latest_versions(db.conn), cutoff),
+                latest_claims(db.conn, assertion_time_lte=cutoff),
+                load_pack(),
+            )
+            payload["assertion_time_lte"] = cutoff
+            payload["as_of_note"] = _AS_OF_NOTE if cutoff else None
+            return payload
         finally:
             db.close()
 
     @app.get("/api/timeline")
-    def timeline() -> dict[str, Any]:
+    def timeline(assertion_time_lte: Optional[str] = None) -> dict[str, Any]:
+        cutoff = _require_date(assertion_time_lte)
         db = open_db()
         try:
-            payload = study_timeline(latest_versions(db.conn), latest_claims(db.conn))
+            payload = study_timeline(
+                _versions_as_of(latest_versions(db.conn), cutoff),
+                latest_claims(db.conn, assertion_time_lte=cutoff),
+            )
             ids = {row["trial_id"]: row["entity_id"] for row in list_entities(db.conn)}
             for trial in payload["trials"]:
                 trial["entity_id"] = ids.get(trial["trial_id"])
+            payload["assertion_time_lte"] = cutoff
+            payload["as_of_note"] = _AS_OF_NOTE if cutoff else None
             return payload
         finally:
             db.close()
@@ -335,6 +365,97 @@ def create_app(db_path: Path) -> FastAPI:
         finally:
             db.close()
 
+    @app.get("/api/search")
+    def search(
+        q: Optional[str] = None,
+        limit: int = Query(default=20, ge=1, le=50),
+    ) -> dict[str, Any]:
+        query = _clean(q)
+        if query is None:
+            raise HTTPException(status_code=400, detail="query_required")
+        db = open_db()
+        try:
+            return search_claims(index_claims(db.conn), query, limit=limit)
+        finally:
+            db.close()
+
+    @app.get("/api/retrieval")
+    def retrieval() -> dict[str, Any]:
+        db = open_db()
+        try:
+            return score_registered(db.conn)
+        finally:
+            db.close()
+
+    @app.get("/api/events")
+    def events(
+        event_type: Optional[str] = None,
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ) -> dict[str, Any]:
+        db = open_db()
+        try:
+            return event_page(db.conn, _clean(event_type), limit, offset)
+        finally:
+            db.close()
+
+    @app.get("/api/events/{event_id}")
+    def events_detail(event_id: str) -> dict[str, Any]:
+        db = open_db()
+        try:
+            detail = event_detail(db.conn, event_id)
+            if detail is None:
+                raise HTTPException(status_code=404, detail="event_not_found")
+            return detail
+        finally:
+            db.close()
+
+    @app.get("/api/provenance")
+    def provenance() -> dict[str, Any]:
+        db = open_db()
+        try:
+            return provenance_report(db.conn)
+        finally:
+            db.close()
+
+    @app.get("/api/export/case")
+    def export_case() -> dict[str, Any]:
+        db = open_db()
+        try:
+            stored = artifact(db.conn, "case")
+            if stored is None:
+                raise HTTPException(status_code=503, detail="case_artifact_missing")
+            body = stored["body"]
+            claims = _explorer_claims(db, latest_claims(db.conn))
+            conflicts = rule_conflicts(db.conn)
+            covered = slot_coverage(latest_versions(db.conn), latest_claims(db.conn), load_pack())
+            return {
+                "type": "EvidenceCaseExport",
+                "schema_version": SCHEMA_VERSION,
+                "signature": None,
+                "signature_note": "Unsigned. A signature scheme is not implemented.",
+                "corpus_label": body.get("corpus_label"),
+                "case_id": body.get("case_id"),
+                "claim_count": len(claims),
+                "contradiction_count": len(conflicts),
+                "missing_slots": covered["missing_slots"],
+                "gaps": covered["gaps"],
+                "claims": claims,
+                "contradictions": [
+                    {
+                        "assessment_id": row["assessment_id"],
+                        "trial_id": row["trial_id"],
+                        "predicate": row["predicate"],
+                        "subtype": row["subtype"],
+                        "raw_token_a": row["raw_token_a"],
+                        "raw_token_b": row["raw_token_b"],
+                    }
+                    for row in conflicts
+                ],
+            }
+        finally:
+            db.close()
+
     return app
 
 
@@ -343,6 +464,25 @@ def _clean(value: Optional[str]) -> Optional[str]:
         return None
     stripped = value.strip()
     return stripped or None
+
+
+def _require_date(value: Optional[str]) -> Optional[str]:
+    cleaned = _clean(value)
+    if cleaned is None:
+        return None
+    if _DATE.match(cleaned) is None:
+        raise HTTPException(status_code=400, detail="assertion_time_lte_must_be_iso_date")
+    return cleaned
+
+
+def _versions_as_of(versions: list[dict[str, Any]], cutoff: Optional[str]) -> list[dict[str, Any]]:
+    if cutoff is None:
+        return versions
+    return [
+        version
+        for version in versions
+        if version.get("document_date") is not None and version["document_date"] <= cutoff
+    ]
 
 
 def _explorer_claims(db: Database, claim_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
